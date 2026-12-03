@@ -108,8 +108,13 @@ class ReconcileGithubRunnersJob implements ShouldBeUnique, ShouldQueue
             }
         }
 
+        $occupied = GithubRunnerExecution::query()
+            ->whereIn('uuid', $containers->keys())
+            ->whereIn('status', GithubRunnerStatus::occupying())
+            ->pluck('uuid');
+
         $containers->keys()
-            ->diff($executions->pluck('uuid'))
+            ->diff($occupied)
             ->each(fn (string $uuid) => instant_remote_process(GithubRunnerContainer::cleanupCommands($uuid), $server, false));
     }
 
