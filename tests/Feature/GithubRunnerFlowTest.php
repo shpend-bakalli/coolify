@@ -587,6 +587,40 @@ describe('provisioning', function () {
             ->not->toContain('/var/run/docker.sock:/var/run/docker.sock');
     });
 
+    it('starts a runner on the least full server, not the one with the fewest runners', function () {
+        Queue::fake();
+        fakeRunnerGithubApi($this->githubApp);
+        Process::fake(['*' => Process::result(output: '29.8.0')]);
+        $smallServer = runnerTestServer($this->team);
+        $smallConfig = runnerTestConfig($smallServer, $this->githubApp, ['max_runners' => 2]);
+        runnerTestExecution($this->githubApp, ['status' => GithubRunnerStatus::Running, 'server_id' => $smallServer->id, 'github_runner_config_id' => $smallConfig->id]);
+        $largeServer = runnerTestServer($this->team);
+        $largeConfig = runnerTestConfig($largeServer, $this->githubApp, ['max_runners' => 8]);
+        foreach (range(1, 3) as $i) {
+            runnerTestExecution($this->githubApp, ['status' => GithubRunnerStatus::Running, 'server_id' => $largeServer->id, 'github_runner_config_id' => $largeConfig->id]);
+        }
+        $execution = runnerTestExecution($this->githubApp);
+
+        (new ProvisionGithubRunnerJob($execution->id))->handle();
+
+        expect($execution->fresh()->server_id)->toBe($largeServer->id);
+    });
+
+    it('starts a runner on the server with the most free slots when the servers are equally full', function () {
+        Queue::fake();
+        fakeRunnerGithubApi($this->githubApp);
+        Process::fake(['*' => Process::result(output: '29.8.0')]);
+        $olderServer = runnerTestServer($this->team);
+        runnerTestConfig($olderServer, $this->githubApp, ['max_runners' => 2]);
+        $largerServer = runnerTestServer($this->team);
+        runnerTestConfig($largerServer, $this->githubApp, ['max_runners' => 4]);
+        $execution = runnerTestExecution($this->githubApp);
+
+        (new ProvisionGithubRunnerJob($execution->id))->handle();
+
+        expect($execution->fresh()->server_id)->toBe($largerServer->id);
+    });
+
     it('keeps the execution queued when every server is at capacity', function () {
         Queue::fake();
         Http::fake();
