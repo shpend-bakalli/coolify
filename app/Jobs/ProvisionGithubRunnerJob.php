@@ -201,7 +201,8 @@ class ProvisionGithubRunnerJob implements ShouldBeEncrypted, ShouldQueue
                     && $config->server->isFunctional())
                 ->map(fn (GithubRunnerConfig $config) => ['config' => $config, 'occupied' => $config->occupiedRunnerCount()])
                 ->filter(fn (array $candidate) => $candidate['occupied'] < $candidate['config']->max_runners)
-                ->sortBy('occupied')
+                ->sort(fn (array $a, array $b) => [$a['occupied'] / $a['config']->max_runners, $b['config']->max_runners - $b['occupied'], $a['config']->id]
+                    <=> [$b['occupied'] / $b['config']->max_runners, $a['config']->max_runners - $a['occupied'], $b['config']->id])
                 ->first()['config'] ?? null;
 
             if (! $config) {
